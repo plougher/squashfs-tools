@@ -898,12 +898,12 @@ static char *hex_decode(char *source, long long size, unsigned int *bytes)
 	if(size % 2 != 0)
 		return NULL;
 
-	if((size >> 2) > INT32_MAX) {
+	if((size >> 1) > INT32_MAX) {
 		ERROR("Xattr value too large!\n");
 		return NULL;
 	}
 
-	dest = MALLOC(size >> 2);
+	dest = MALLOC(size >> 1);
 
 	for(dest_ptr = (unsigned char *) dest ; size; size --) {
 		int digit = *source_ptr ++;
