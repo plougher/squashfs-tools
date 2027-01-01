@@ -43,50 +43,45 @@ int has_xattrs(unsigned int xattr)
 static void print_xattr_name_value(struct xattr_list *xattr, int writer_fd)
 {
 	unsigned char *value = xattr->value;
+	char buffer[4096];
 	int i, count = 0, printable = TRUE, res;
 
-	for(i = 0; i < xattr->vsize; i++) {
-		if(value[i] < 32 || value[i] > 126) {
+	for(i = 0; i < xattr->vsize && printable; i++)
+		if(value[i] < 32 || value[i] > 126)
 			printable = FALSE;
-			count += 4;
-		} else if(value[i] == '\\')
-			count += 4;
-		else
-			count ++;
-	}
 
-	if(!printable) {
-		unsigned char *new = MALLOC(count + 3), *dest;
-
-		memcpy(new, "0t", 2);
-		count += 2;
-
-		for(dest = new + 2, i = 0; i < xattr->vsize; i++) {
-			if(value[i] < 32 || value[i] > 126 || value[i] == '\\') {
-				sprintf((char *) dest, "\\%03o", value[i]);
-				dest += 4;
-			} else
-				*dest ++ = value[i];
-		}
-
-		value = new;
-	} else
-		count = xattr->vsize;
-	
 	res = dprintf(writer_fd, "%s=", xattr->full_name);
 	if(res == -1)
 		EXIT_UNSQUASH("Failed to write to pseudo output file\n");
 
-	res = write_bytes(writer_fd, (char *) value, count);
+	if(printable)
+		res = write_bytes(writer_fd, (char *) value, xattr->vsize);
+	else {
+		res = write_bytes(writer_fd, "0t", 2);
+
+		/* Write in pieces, the escaped value may not fit in an int */
+		for(i = 0; i < xattr->vsize && res != -1; i++) {
+			if(value[i] < 32 || value[i] > 126 || value[i] == '\\')
+				count += sprintf(buffer + count, "\\%03o", value[i]);
+			else
+				buffer[count ++] = value[i];
+
+			if(count > sizeof(buffer) - 5) {
+				res = write_bytes(writer_fd, buffer, count);
+				count = 0;
+			}
+		}
+
+		if(res != -1)
+			res = write_bytes(writer_fd, buffer, count);
+	}
+
 	if(res == -1)
 		EXIT_UNSQUASH("Failed to write to pseudo output file\n");
 
 	res = dprintf(writer_fd, "\n");
 	if(res == -1)
 		EXIT_UNSQUASH("Failed to write to pseudo output file\n");
-
-	if(!printable)
-		free(value);
 }
 
 
